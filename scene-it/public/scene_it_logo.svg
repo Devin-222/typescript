@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Scene It</title>
+  <rect width="64" height="64" rx="15" fill="#ff7426"/>
+  <path d="M12 28h40v21a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="#171513"/>
+  <g transform="rotate(-17 13 27)">
+    <rect x="12" y="16" width="40" height="10" rx="2" fill="#171513"/>
+    <path d="M20 16h6l-6 10h-6zm13 0h6l-6 10h-6zm13 0h5l-5 10h-6z" fill="#ffffff"/>
+  </g>
+  <path d="M20 36h24M20 43h15" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
