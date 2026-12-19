@@ -1,0 +1,464 @@
+import { useCallback, useEffect, useState } from 'react'
+import Account from '../components/Account'
+import Search, { type AddTitleInput } from '../components/Search'
+import SeasonPicker from '../components/SeasonPicker'
+import ProfileMenu from '../components/ProfileMenu'
+import Watchlist, {
+  type WatchItem,
+  type WatchStatus,
+} from '../components/Watchlist'
+import { supabase } from '../lib/supabase'
+
+type HomeProps = {
+  activePage: string
+  email: string
+  username: string
+  avatarUrl: string
+  onSignOut: () => void
+  onOpenAccount: () => void
+}
+
+type DatabaseWatchlistItem = {
+  id: number
+  tmdb_id: number
+  media_type: 'movie' | 'tv'
+  title: string
+  poster_path: string | null
+  release_date: string | null
+  overview: string | null
+  status: WatchStatus
+  watched_with: string | null
+  season_number: number | null
+  season_completed: boolean
+}
+
+export default function Home({
+  activePage,
+  email,
+  username,
+  avatarUrl,
+  onSignOut,
+  onOpenAccount,
+}: HomeProps) {
+  const [items, setItems] = useState<WatchItem[]>([])
+  const [activeFilter, setActiveFilter] = useState('All')
+  const [error, setError] = useState('')
+
+  const [editingItem, setEditingItem] =
+    useState<WatchItem | null>(null)
+
+  const [editStatus, setEditStatus] =
+    useState<WatchStatus>('Not started')
+
+  const [editWatchedWith, setEditWatchedWith] =
+    useState('')
+
+  const [editSeasonNumber, setEditSeasonNumber] =
+    useState<number | null>(null)
+
+  const [editSeasonCompleted, setEditSeasonCompleted] =
+    useState(false)
+
+  const [isSavingEdit, setIsSavingEdit] =
+    useState(false)
+
+  const [editError, setEditError] = useState('')
+
+  // Load collection
+
+  const loadItems = useCallback(async () => {
+    const { data, error: loadError } = await supabase
+      .from('watchlist')
+      .select('*')
+      .order('created_at', { ascending: false })
+
+    if (loadError) {
+      setError(loadError.message)
+      return
+    }
+
+    const databaseItems =
+      (data ?? []) as DatabaseWatchlistItem[]
+
+    setItems(
+      databaseItems.map((item) => ({
+        id: item.id,
+        tmdbId: item.tmdb_id,
+        title: item.title,
+        type:
+          item.media_type === 'movie'
+            ? 'Movie'
+            : 'TV Show',
+        year: item.release_date
+          ? Number(item.release_date.slice(0, 4))
+          : 0,
+        status: item.status,
+        watchedWith: item.watched_with ?? '',
+        rating: '',
+        posterPath: item.poster_path,
+        seasonNumber: item.season_number ?? null,
+        seasonCompleted:
+          item.season_completed ?? false,
+      })),
+    )
+
+    setError('')
+  }, [])
+
+  useEffect(() => {
+    void loadItems()
+  }, [loadItems])
+
+  useEffect(() => {
+    setActiveFilter('All')
+  }, [activePage])
+
+  // Add a movie or TV show
+
+  async function addTitle(item: AddTitleInput) {
+    const {
+      data: userData,
+      error: userError,
+    } = await supabase.auth.getUser()
+
+    if (userError || !userData.user) {
+      throw new Error(
+        'Please sign in again to add titles.',
+      )
+    }
+
+    const trackSeason =
+      item.media_type === 'tv' &&
+      item.status !== 'Not started'
+
+    const { error: insertError } = await supabase
+      .from('watchlist')
+      .insert({
+        user_id: userData.user.id,
+        tmdb_id: item.id,
+        media_type: item.media_type,
+        title: item.title,
+        poster_path: item.poster_path,
+        release_date: item.release_date || null,
+        overview: item.overview,
+        status: item.status,
+        watched_with: item.watched_with,
+        season_number: trackSeason
+          ? item.season_number
+          : null,
+        season_completed:
+          trackSeason && item.season_number !== null
+            ? item.season_completed
+            : false,
+      })
+
+    if (insertError) {
+      throw new Error(
+        insertError.code === '23505'
+          ? 'This title is already in your watchlist.'
+          : insertError.message,
+      )
+    }
+
+    await loadItems()
+  }
+
+  // Open edit popup
+
+  function openEditDialog(item: WatchItem) {
+    setEditingItem(item)
+    setEditStatus(item.status)
+    setEditWatchedWith(item.watchedWith)
+    setEditSeasonNumber(item.seasonNumber ?? null)
+    setEditSeasonCompleted(
+      item.seasonCompleted ?? false,
+    )
+    setEditError('')
+    setError('')
+  }
+
+  function changeEditStatus(status: WatchStatus) {
+    setEditStatus(status)
+
+    if (status === 'Not started') {
+      setEditSeasonNumber(null)
+      setEditSeasonCompleted(false)
+    }
+  }
+
+  // Save changes
+
+  async function saveEdit() {
+    if (!editingItem || isSavingEdit) return
+
+    setIsSavingEdit(true)
+    setEditError('')
+
+    const trackSeason =
+      editingItem.type === 'TV Show' &&
+      editStatus !== 'Not started'
+
+    try {
+      const { error: updateError } = await supabase
+        .from('watchlist')
+        .update({
+          status: editStatus,
+          watched_with: editWatchedWith.trim(),
+          season_number: trackSeason
+            ? editSeasonNumber
+            : null,
+          season_completed:
+            trackSeason && editSeasonNumber !== null
+              ? editSeasonCompleted
+              : false,
+        })
+        .eq('id', editingItem.id)
+
+      if (updateError) {
+        setEditError(updateError.message)
+        return
+      }
+
+      setEditingItem(null)
+      await loadItems()
+    } catch {
+      setEditError(
+        'Could not save changes. Please try again.',
+      )
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
+
+  // Remove a title
+
+  async function removeTitle(item: WatchItem) {
+    const confirmed = window.confirm(
+      `Remove "${item.title}" from your watchlist?`,
+    )
+
+    if (!confirmed) return
+
+    const { error: deleteError } = await supabase
+      .from('watchlist')
+      .delete()
+      .eq('id', item.id)
+
+    if (deleteError) {
+      setError(deleteError.message)
+      return
+    }
+
+    await loadItems()
+  }
+
+  // Page heading
+
+  const pageTitle =
+    activePage === 'Watchlist'
+      ? 'Your watchlist'
+      : activePage === 'Movies'
+        ? 'Your movies'
+        : activePage === 'TV Shows'
+          ? 'Your TV shows'
+          : activePage === 'Search'
+            ? 'Search movies and shows'
+            : activePage === 'Account'
+              ? 'Account'
+              : 'Scene It'
+
+  return (
+    <main className="main-content">
+      <header className="topbar">
+        <div>
+          <p className="eyebrow">
+            YOUR PERSONAL SCREEN LIBRARY
+          </p>
+
+          <h1>{pageTitle}</h1>
+        </div>
+
+        <ProfileMenu
+          username={username}
+          email={email}
+          avatarUrl={avatarUrl}
+          onAccount={onOpenAccount}
+          onSignOut={onSignOut}
+        />
+      </header>
+
+      {error && (
+        <p className="search-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {activePage === 'Account' ? (
+        <Account
+          email={email}
+          username={username}
+          onSignOut={onSignOut}
+        />
+      ) : activePage === 'Search' ? (
+        <Search
+          onAddTitle={addTitle}
+          existingItemKeys={items.map(
+            (item) =>
+              `${
+                item.type === 'Movie'
+                  ? 'movie'
+                  : 'tv'
+              }-${item.tmdbId}`,
+          )}
+        />
+      ) : (
+        <>
+          <section className="welcome-banner">
+            <div>
+              <p className="eyebrow">
+                SCENE IT
+              </p>
+
+              <h2>
+                Keep track of what you love to watch.
+              </h2>
+
+              <p className="banner-copy">
+                Your films, your shows, and the people
+                you watched them with.
+              </p>
+            </div>
+
+            <span
+              className="reel-decoration"
+              aria-hidden="true"
+            >
+              ▶
+            </span>
+          </section>
+
+          <Watchlist
+            key={activePage}
+            items={items}
+            activePage={activePage}
+            activeFilter={activeFilter}
+            onFilterChange={setActiveFilter}
+            onEdit={openEditDialog}
+            onRemove={removeTitle}
+          />
+        </>
+      )}
+
+      {editingItem && (
+        <div
+          className="dialog-backdrop"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !isSavingEdit
+            ) {
+              setEditingItem(null)
+            }
+          }}
+        >
+          <section
+            className="add-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-dialog-title"
+          >
+            <p className="eyebrow">
+              UPDATE YOUR COLLECTION
+            </p>
+
+            <h2 id="edit-dialog-title">
+              {editingItem.title}
+            </h2>
+
+            <label className="status-select-label">
+              Section
+
+              <select
+                value={editStatus}
+                disabled={isSavingEdit}
+                onChange={(event) =>
+                  changeEditStatus(
+                    event.target.value as WatchStatus,
+                  )
+                }
+              >
+                <option>Not started</option>
+                <option>Watching</option>
+                <option>Paused</option>
+                <option>Dropped</option>
+                <option>Completed</option>
+              </select>
+            </label>
+
+            {editingItem.type === 'TV Show' &&
+              editStatus !== 'Not started' && (
+                <SeasonPicker
+                  tmdbId={editingItem.tmdbId}
+                  apiKey={
+                    import.meta.env.VITE_TMDB_API_KEY
+                  }
+                  seasonNumber={editSeasonNumber}
+                  seasonCompleted={editSeasonCompleted}
+                  onSeasonChange={setEditSeasonNumber}
+                  onCompletedChange={
+                    setEditSeasonCompleted
+                  }
+                />
+              )}
+
+            <label className="status-select-label edit-note-label">
+              Who did you watch it with?
+
+              <input
+                className="dialog-text-input"
+                type="text"
+                value={editWatchedWith}
+                onChange={(event) =>
+                  setEditWatchedWith(
+                    event.target.value,
+                  )
+                }
+                placeholder="Add names (optional)"
+              />
+            </label>
+
+            {editError && (
+              <p className="search-error" role="alert">
+                {editError}
+              </p>
+            )}
+
+            <div className="dialog-actions">
+              <button
+                className="dialog-cancel"
+                type="button"
+                disabled={isSavingEdit}
+                onClick={() =>
+                  setEditingItem(null)
+                }
+              >
+                Cancel
+              </button>
+
+              <button
+                className="add-title-button"
+                type="button"
+                disabled={isSavingEdit}
+                onClick={() => void saveEdit()}
+              >
+                {isSavingEdit
+                  ? 'Saving…'
+                  : 'Save changes'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
