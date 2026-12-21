@@ -3,6 +3,7 @@ import Account from '../components/Account'
 import Search, { type AddTitleInput } from '../components/Search'
 import SeasonPicker from '../components/SeasonPicker'
 import ProfileMenu from '../components/ProfileMenu'
+import Notifications from '../components/Notifications'
 import Watchlist, {
   type WatchItem,
   type WatchStatus,
@@ -30,6 +31,7 @@ type DatabaseWatchlistItem = {
   watched_with: string | null
   season_number: number | null
   season_completed: boolean
+  created_at: string
 }
 
 export default function Home({
@@ -64,7 +66,7 @@ export default function Home({
 
   const [editError, setEditError] = useState('')
 
-  // Load collection
+  // Load collection and release information
 
   const loadItems = useCallback(async () => {
     const { data, error: loadError } = await supabase
@@ -85,20 +87,27 @@ export default function Home({
         id: item.id,
         tmdbId: item.tmdb_id,
         title: item.title,
+
         type:
           item.media_type === 'movie'
             ? 'Movie'
             : 'TV Show',
+
         year: item.release_date
           ? Number(item.release_date.slice(0, 4))
           : 0,
+
         status: item.status,
         watchedWith: item.watched_with ?? '',
         rating: '',
         posterPath: item.poster_path,
+
         seasonNumber: item.season_number ?? null,
-        seasonCompleted:
-          item.season_completed ?? false,
+        seasonCompleted: item.season_completed ?? false,
+
+        // Used by notifications
+        releaseDate: item.release_date,
+        createdAt: item.created_at,
       })),
     )
 
@@ -143,9 +152,11 @@ export default function Home({
         overview: item.overview,
         status: item.status,
         watched_with: item.watched_with,
+
         season_number: trackSeason
           ? item.season_number
           : null,
+
         season_completed:
           trackSeason && item.season_number !== null
             ? item.season_completed
@@ -173,6 +184,7 @@ export default function Home({
     setEditSeasonCompleted(
       item.seasonCompleted ?? false,
     )
+
     setEditError('')
     setError('')
   }
@@ -204,9 +216,11 @@ export default function Home({
         .update({
           status: editStatus,
           watched_with: editWatchedWith.trim(),
+
           season_number: trackSeason
             ? editSeasonNumber
             : null,
+
           season_completed:
             trackSeason && editSeasonNumber !== null
               ? editSeasonCompleted
@@ -269,6 +283,8 @@ export default function Home({
 
   return (
     <main className="main-content">
+      {/* Header */}
+
       <header className="topbar">
         <div>
           <p className="eyebrow">
@@ -278,13 +294,24 @@ export default function Home({
           <h1>{pageTitle}</h1>
         </div>
 
-        <ProfileMenu
-          username={username}
-          email={email}
-          avatarUrl={avatarUrl}
-          onAccount={onOpenAccount}
-          onSignOut={onSignOut}
-        />
+        <div className="topbar-actions">
+          {/* Notification bell */}
+
+          <Notifications
+            items={items}
+            email={email}
+          />
+
+          {/* Profile dropdown */}
+
+          <ProfileMenu
+            username={username}
+            email={email}
+            avatarUrl={avatarUrl}
+            onAccount={onOpenAccount}
+            onSignOut={onSignOut}
+          />
+        </div>
       </header>
 
       {error && (
@@ -293,12 +320,17 @@ export default function Home({
         </p>
       )}
 
+      {/* Account page */}
+
       {activePage === 'Account' ? (
         <Account
           email={email}
           username={username}
           onSignOut={onSignOut}
         />
+
+      /* Search page */
+
       ) : activePage === 'Search' ? (
         <Search
           onAddTitle={addTitle}
@@ -311,6 +343,9 @@ export default function Home({
               }-${item.tmdbId}`,
           )}
         />
+
+      /* Collection pages */
+
       ) : (
         <>
           <section className="welcome-banner">
@@ -349,6 +384,8 @@ export default function Home({
         </>
       )}
 
+      {/* Edit popup */}
+
       {editingItem && (
         <div
           className="dialog-backdrop"
@@ -375,6 +412,8 @@ export default function Home({
               {editingItem.title}
             </h2>
 
+            {/* Status dropdown */}
+
             <label className="status-select-label">
               Section
 
@@ -395,6 +434,8 @@ export default function Home({
               </select>
             </label>
 
+            {/* TV season selection */}
+
             {editingItem.type === 'TV Show' &&
               editStatus !== 'Not started' && (
                 <SeasonPicker
@@ -410,6 +451,8 @@ export default function Home({
                   }
                 />
               )}
+
+            {/* Viewing notes */}
 
             <label className="status-select-label edit-note-label">
               Who did you watch it with?
@@ -432,6 +475,8 @@ export default function Home({
                 {editError}
               </p>
             )}
+
+            {/* Dialog actions */}
 
             <div className="dialog-actions">
               <button

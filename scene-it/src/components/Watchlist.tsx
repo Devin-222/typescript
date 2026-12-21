@@ -20,6 +20,8 @@ export type WatchItem = {
   posterPath: string | null
   seasonNumber: number | null
   seasonCompleted: boolean
+  releaseDate: string | null
+  createdAt: string
 }
 
 type WatchlistProps = {
