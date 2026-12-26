@@ -2,6 +2,7 @@ type SidebarProps = {
   activePage: string
   onNavigate: (page: string) => void
   username: string
+  email: string
   avatarUrl: string
 }
 
@@ -11,10 +12,17 @@ export default function Sidebar({
   activePage,
   onNavigate,
   username,
+  email,
   avatarUrl,
 }: SidebarProps) {
   const displayName = username || 'Add a username'
-  const initial = username.charAt(0).toUpperCase() || 'U'
+  const initial =
+    (username.trim() || email.trim()).charAt(0).toUpperCase() || 'U'
+
+  // Uploaded Scene It photos come from this Supabase Storage bucket.
+  const isSceneItUpload = avatarUrl.includes(
+    '/storage/v1/object/public/avatars/',
+  )
 
   return (
     <aside className="sidebar">
@@ -52,8 +60,14 @@ export default function Sidebar({
         onClick={() => onNavigate('Account')}
       >
         <span className="avatar">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt="" />
+          {isSceneItUpload ? (
+            <img
+              src={avatarUrl}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+            />
           ) : (
             initial
           )}

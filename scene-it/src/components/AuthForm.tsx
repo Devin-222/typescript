@@ -9,15 +9,57 @@ type AuthFormProps = {
 export default function AuthForm({ onSignedIn }: AuthFormProps) {
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
   const [email, setEmail] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+
+  async function handleGoogleSignIn() {
+    setMessage('')
+    setError('')
+    setIsLoading(true)
+
+    try {
+      const { error: googleError } =
+        await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: window.location.origin,
+          },
+        })
+
+      if (googleError) throw googleError
+    } catch (authError) {
+      setError(
+        authError instanceof Error
+          ? authError.message
+          : 'Could not sign in with Google.',
+      )
+      setIsLoading(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setMessage('')
     setError('')
+
+    if (mode === 'sign-up') {
+      if (!username.trim()) {
+        setError('Please choose a username.')
+        return
+      }
+
+      if (password !== confirmPassword) {
+        setError('Your passwords do not match.')
+        return
+      }
+    }
+
     setIsLoading(true)
 
     try {
@@ -25,6 +67,10 @@ export default function AuthForm({ onSignedIn }: AuthFormProps) {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
+          options: {
+            data: { username: username.trim() },
+            emailRedirectTo: window.location.origin,
+          },
         })
 
         if (signUpError) throw signUpError
@@ -32,13 +78,13 @@ export default function AuthForm({ onSignedIn }: AuthFormProps) {
         if (data.session) {
           onSignedIn()
         } else {
-          setMessage('Check your email for a confirmation link, then sign in.')
+          setMessage(
+            'Check your email for a confirmation link, then sign in.',
+          )
         }
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        })
+        const { error: signInError } =
+          await supabase.auth.signInWithPassword({ email, password })
 
         if (signInError) throw signInError
         onSignedIn()
@@ -54,6 +100,16 @@ export default function AuthForm({ onSignedIn }: AuthFormProps) {
     }
   }
 
+  function changeMode() {
+    setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in')
+    setError('')
+    setMessage('')
+    setPassword('')
+    setConfirmPassword('')
+    setShowPassword(false)
+    setShowConfirmPassword(false)
+  }
+
   return (
     <main className="auth-page">
       <section className="auth-card">
@@ -63,14 +119,45 @@ export default function AuthForm({ onSignedIn }: AuthFormProps) {
         </a>
 
         <p className="eyebrow">YOUR PERSONAL SCREEN LIBRARY</p>
-        <h1>{mode === 'sign-in' ? 'Welcome back' : 'Create your account'}</h1>
+        <h1>
+          {mode === 'sign-in' ? 'Welcome back' : 'Create your account'}
+        </h1>
         <p className="auth-copy">
           {mode === 'sign-in'
             ? 'Sign in to pick up where you left off.'
             : 'Create an account to start your own watchlist.'}
         </p>
 
+        <button
+          className="auth-google"
+          disabled={isLoading}
+          type="button"
+          onClick={() => void handleGoogleSignIn()}
+        >
+          <span className="auth-google-mark" aria-hidden="true">G</span>
+          {isLoading ? 'Please wait…' : 'Continue with Google'}
+        </button>
+
+        <div className="auth-divider" aria-hidden="true">
+          <span>or</span>
+        </div>
+
         <form className="auth-form" onSubmit={handleSubmit}>
+          {mode === 'sign-up' && (
+            <label>
+              Username
+              <input
+                type="text"
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="Choose a username"
+                maxLength={30}
+                required
+              />
+            </label>
+          )}
+
           <label>
             Email
             <input
@@ -84,19 +171,55 @@ export default function AuthForm({ onSignedIn }: AuthFormProps) {
 
           <label>
             Password
-            <input
-              type="password"
-              autoComplete={
-                mode === 'sign-in' ? 'current-password' : 'new-password'
-              }
-              minLength={6}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
+            <span className="auth-password-field">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                autoComplete={
+                  mode === 'sign-in' ? 'current-password' : 'new-password'
+                }
+                minLength={6}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+              <button
+                className="auth-password-toggle"
+                type="button"
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((visible) => !visible)}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </span>
           </label>
 
-          {error && <p className="auth-error">{error}</p>}
+          {mode === 'sign-up' && (
+            <label>
+              Confirm password
+              <span className="auth-password-field">
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  required
+                />
+                <button
+                  className="auth-password-toggle"
+                  type="button"
+                  aria-pressed={showConfirmPassword}
+                  onClick={() =>
+                    setShowConfirmPassword((visible) => !visible)
+                  }
+                >
+                  {showConfirmPassword ? 'Hide' : 'Show'}
+                </button>
+              </span>
+            </label>
+          )}
+
+          {error && <p className="auth-error" role="alert">{error}</p>}
           {message && <p className="auth-message">{message}</p>}
 
           <button className="auth-submit" disabled={isLoading} type="submit">
@@ -110,14 +233,7 @@ export default function AuthForm({ onSignedIn }: AuthFormProps) {
 
         <p className="auth-switch">
           {mode === 'sign-in' ? 'New to Scene It?' : 'Already have an account?'}{' '}
-          <button
-            type="button"
-            onClick={() => {
-              setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in')
-              setError('')
-              setMessage('')
-            }}
-          >
+          <button type="button" onClick={changeMode}>
             {mode === 'sign-in' ? 'Create an account' : 'Sign in'}
           </button>
         </p>

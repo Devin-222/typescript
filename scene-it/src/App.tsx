@@ -64,26 +64,38 @@ function App() {
   }
 
   if (isCheckingSession) {
-    return (
-      <div className="app-loading">
-        Loading Scene It…
-      </div>
-    )
+    return <div className="app-loading">Loading Scene It…</div>
   }
 
   if (!session) {
     return <AuthForm onSignedIn={() => {}} />
   }
 
+  const email = session.user.email ?? ''
+
   const username =
     typeof session.user.user_metadata?.username === 'string'
       ? session.user.user_metadata.username
       : ''
 
-  const avatarUrl =
+  const hasGoogleIdentity =
+    session.user.app_metadata?.provider === 'google' ||
+    session.user.identities?.some(
+      (identity) => identity.provider === 'google',
+    ) === true
+
+  const customAvatarUrl =
+    typeof session.user.user_metadata?.scene_it_avatar_url === 'string'
+      ? session.user.user_metadata.scene_it_avatar_url
+      : ''
+
+  const legacyAvatarUrl =
+    !hasGoogleIdentity &&
     typeof session.user.user_metadata?.avatar_url === 'string'
       ? session.user.user_metadata.avatar_url
       : ''
+
+  const avatarUrl = customAvatarUrl || legacyAvatarUrl
 
   return (
     <div className="app-shell">
@@ -91,12 +103,13 @@ function App() {
         activePage={activePage}
         onNavigate={setActivePage}
         username={username}
+        email={email}
         avatarUrl={avatarUrl}
       />
 
       <Home
         activePage={activePage}
-        email={session.user.email ?? ''}
+        email={email}
         username={username}
         avatarUrl={avatarUrl}
         onSignOut={handleSignOut}

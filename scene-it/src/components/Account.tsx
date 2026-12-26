@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { supabase } from '../lib/supabase'
 
 type AccountProps = {
@@ -30,11 +31,29 @@ export default function Account({
     async function loadAvatar() {
       const { data, error: userError } = await supabase.auth.getUser()
 
-      if (userError) return
+      if (userError || !data.user) return
 
-      const storedAvatar = data.user?.user_metadata?.avatar_url
-      if (isMounted && typeof storedAvatar === 'string') {
-        setAvatarUrl(storedAvatar)
+      const user = data.user
+      const metadata = user.user_metadata ?? {}
+      const hasGoogleIdentity =
+        user.app_metadata?.provider === 'google' ||
+        user.identities?.some(
+          (identity) => identity.provider === 'google',
+        ) === true
+
+      const customAvatar =
+        typeof metadata.scene_it_avatar_url === 'string'
+          ? metadata.scene_it_avatar_url
+          : ''
+
+      // Only use the old field for non-Google accounts.
+      const legacyAvatar =
+        !hasGoogleIdentity && typeof metadata.avatar_url === 'string'
+          ? metadata.avatar_url
+          : ''
+
+      if (isMounted) {
+        setAvatarUrl(customAvatar || legacyAvatar)
       }
     }
 
@@ -46,7 +65,7 @@ export default function Account({
   }, [])
 
   async function handleAvatarChange(
-    event: React.ChangeEvent<HTMLInputElement>,
+    event: ChangeEvent<HTMLInputElement>,
   ) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -69,7 +88,8 @@ export default function Account({
     setError('')
     setMessage('')
 
-    const { data: userData, error: userError } = await supabase.auth.getUser()
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser()
     const user = userData.user
 
     if (userError || !user) {
@@ -98,10 +118,11 @@ export default function Account({
       .from(AVATAR_BUCKET)
       .getPublicUrl(filePath)
 
-    const updatedAvatarUrl = `${publicUrlData.publicUrl}?updated=${Date.now()}`
+    const updatedAvatarUrl =
+      `${publicUrlData.publicUrl}?updated=${Date.now()}`
 
     const { error: metadataError } = await supabase.auth.updateUser({
-      data: { avatar_url: updatedAvatarUrl },
+      data: { scene_it_avatar_url: updatedAvatarUrl },
     })
 
     setIsUploadingAvatar(false)
@@ -222,12 +243,18 @@ export default function Account({
             disabled={isUploadingAvatar}
           >
             {avatarUrl ? (
-              <img className="account-avatar-image" src={avatarUrl} alt="" />
+              <img
+                className="account-avatar-image"
+                src={avatarUrl}
+                alt=""
+                onError={() => setAvatarUrl('')}
+              />
             ) : (
               <span className="account-avatar" aria-hidden="true">
                 {avatarInitial}
               </span>
             )}
+
             <span className="avatar-change-overlay">
               {isUploadingAvatar ? 'Uploading…' : 'Change'}
             </span>
@@ -236,7 +263,9 @@ export default function Account({
           <div className="account-profile-copy">
             <p className="account-signed-in">Signed in as</p>
             <strong>{email}</strong>
-            <p className="avatar-hint">PNG, JPG, or WebP. Maximum size: 2 MB.</p>
+            <p className="avatar-hint">
+              PNG, JPG, or WebP. Maximum size: 2 MB.
+            </p>
           </div>
         </div>
 
