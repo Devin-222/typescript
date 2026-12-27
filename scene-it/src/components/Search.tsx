@@ -212,11 +212,6 @@ export default function Search({
 
   return (
     <section className="movie-search">
-      <div className="movie-search-heading">
-        <p className="eyebrow">FIND SOMETHING TO WATCH</p>
-        <h2>Search movies and shows</h2>
-      </div>
-
       <label className="search-box">
         <span aria-hidden="true">⌕</span>
 

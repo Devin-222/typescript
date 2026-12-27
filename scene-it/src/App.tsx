@@ -9,7 +9,7 @@ import './App.css'
 function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [isCheckingSession, setIsCheckingSession] = useState(true)
-  const [activePage, setActivePage] = useState('Watchlist')
+  const [activePage, setActivePage] = useState('Home')
 
   useEffect(() => {
     let isMounted = true
@@ -38,7 +38,7 @@ function App() {
       setIsCheckingSession(false)
 
       if (!nextSession) {
-        setActivePage('Watchlist')
+        setActivePage('Home')
       }
     })
 
@@ -56,7 +56,7 @@ function App() {
       return
     }
 
-    setActivePage('Watchlist')
+    setActivePage('Home')
   }
 
   function openAccount() {

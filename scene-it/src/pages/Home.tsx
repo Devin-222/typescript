@@ -9,6 +9,7 @@ import Watchlist, {
   type WatchStatus,
 } from '../components/Watchlist'
 import { supabase } from '../lib/supabase'
+import Stats from '../components/Stats'
 
 type HomeProps = {
   activePage: string
@@ -34,6 +35,52 @@ type DatabaseWatchlistItem = {
   created_at: string
 }
 
+type BannerContent = {
+  eyebrow: string
+  title: string
+  copy: string
+  symbol: string
+}
+
+const bannerContent: Record<string, BannerContent> = {
+  Home: {
+    eyebrow: 'SCENE IT',
+    title: 'Pick up where you left off.',
+    copy: 'Your movies and shows marked as Watching, all in one place.',
+    symbol: '▶',
+  },
+  Watchlist: {
+    eyebrow: 'YOUR NEXT WATCH',
+    title: 'Keep your watchlist close.',
+    copy: 'Find the movies and shows you have saved for later.',
+    symbol: '✦',
+  },
+  Movies: {
+    eyebrow: 'MOVIE COLLECTION',
+    title: 'Your movie nights, organised.',
+    copy: 'Browse the films you have watched and added to your collection.',
+    symbol: '▰',
+  },
+  'TV Shows': {
+    eyebrow: 'SERIES COLLECTION',
+    title: 'Keep every series on track.',
+    copy: 'See what you are watching, paused, or have finished.',
+    symbol: '▣',
+  },
+  Search: {
+    eyebrow: 'FIND YOUR NEXT WATCH',
+    title: 'Something good is out there.',
+    copy: 'Search movies and shows, then add them to your collection.',
+    symbol: '⌕',
+  },
+  Account: {
+    eyebrow: 'YOUR PROFILE',
+    title: 'Make Scene It yours.',
+    copy: 'Manage your profile and sign-in details.',
+    symbol: '◉',
+  },
+}
+
 export default function Home({
   activePage,
   email,
@@ -46,27 +93,16 @@ export default function Home({
   const [activeFilter, setActiveFilter] = useState('All')
   const [error, setError] = useState('')
 
-  const [editingItem, setEditingItem] =
-    useState<WatchItem | null>(null)
-
+  const [editingItem, setEditingItem] = useState<WatchItem | null>(null)
   const [editStatus, setEditStatus] =
     useState<WatchStatus>('Not started')
-
-  const [editWatchedWith, setEditWatchedWith] =
-    useState('')
-
-  const [editSeasonNumber, setEditSeasonNumber] =
-    useState<number | null>(null)
-
-  const [editSeasonCompleted, setEditSeasonCompleted] =
-    useState(false)
-
-  const [isSavingEdit, setIsSavingEdit] =
-    useState(false)
-
+  const [editWatchedWith, setEditWatchedWith] = useState('')
+  const [editSeasonNumber, setEditSeasonNumber] = useState<number | null>(
+    null,
+  )
+  const [editSeasonCompleted, setEditSeasonCompleted] = useState(false)
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
   const [editError, setEditError] = useState('')
-
-  // Load collection and release information
 
   const loadItems = useCallback(async () => {
     const { data, error: loadError } = await supabase
@@ -79,33 +115,23 @@ export default function Home({
       return
     }
 
-    const databaseItems =
-      (data ?? []) as DatabaseWatchlistItem[]
+    const databaseItems = (data ?? []) as DatabaseWatchlistItem[]
 
     setItems(
       databaseItems.map((item) => ({
         id: item.id,
         tmdbId: item.tmdb_id,
         title: item.title,
-
-        type:
-          item.media_type === 'movie'
-            ? 'Movie'
-            : 'TV Show',
-
+        type: item.media_type === 'movie' ? 'Movie' : 'TV Show',
         year: item.release_date
           ? Number(item.release_date.slice(0, 4))
           : 0,
-
         status: item.status,
         watchedWith: item.watched_with ?? '',
         rating: '',
         posterPath: item.poster_path,
-
         seasonNumber: item.season_number ?? null,
         seasonCompleted: item.season_completed ?? false,
-
-        // Used by notifications
         releaseDate: item.release_date,
         createdAt: item.created_at,
       })),
@@ -122,23 +148,16 @@ export default function Home({
     setActiveFilter('All')
   }, [activePage])
 
-  // Add a movie or TV show
-
   async function addTitle(item: AddTitleInput) {
-    const {
-      data: userData,
-      error: userError,
-    } = await supabase.auth.getUser()
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser()
 
     if (userError || !userData.user) {
-      throw new Error(
-        'Please sign in again to add titles.',
-      )
+      throw new Error('Please sign in again to add titles.')
     }
 
     const trackSeason =
-      item.media_type === 'tv' &&
-      item.status !== 'Not started'
+      item.media_type === 'tv' && item.status !== 'Not started'
 
     const { error: insertError } = await supabase
       .from('watchlist')
@@ -152,11 +171,7 @@ export default function Home({
         overview: item.overview,
         status: item.status,
         watched_with: item.watched_with,
-
-        season_number: trackSeason
-          ? item.season_number
-          : null,
-
+        season_number: trackSeason ? item.season_number : null,
         season_completed:
           trackSeason && item.season_number !== null
             ? item.season_completed
@@ -174,17 +189,12 @@ export default function Home({
     await loadItems()
   }
 
-  // Open edit popup
-
   function openEditDialog(item: WatchItem) {
     setEditingItem(item)
     setEditStatus(item.status)
     setEditWatchedWith(item.watchedWith)
     setEditSeasonNumber(item.seasonNumber ?? null)
-    setEditSeasonCompleted(
-      item.seasonCompleted ?? false,
-    )
-
+    setEditSeasonCompleted(item.seasonCompleted ?? false)
     setEditError('')
     setError('')
   }
@@ -198,8 +208,6 @@ export default function Home({
     }
   }
 
-  // Save changes
-
   async function saveEdit() {
     if (!editingItem || isSavingEdit) return
 
@@ -207,8 +215,7 @@ export default function Home({
     setEditError('')
 
     const trackSeason =
-      editingItem.type === 'TV Show' &&
-      editStatus !== 'Not started'
+      editingItem.type === 'TV Show' && editStatus !== 'Not started'
 
     try {
       const { error: updateError } = await supabase
@@ -216,11 +223,7 @@ export default function Home({
         .update({
           status: editStatus,
           watched_with: editWatchedWith.trim(),
-
-          season_number: trackSeason
-            ? editSeasonNumber
-            : null,
-
+          season_number: trackSeason ? editSeasonNumber : null,
           season_completed:
             trackSeason && editSeasonNumber !== null
               ? editSeasonCompleted
@@ -236,15 +239,11 @@ export default function Home({
       setEditingItem(null)
       await loadItems()
     } catch {
-      setEditError(
-        'Could not save changes. Please try again.',
-      )
+      setEditError('Could not save changes. Please try again.')
     } finally {
       setIsSavingEdit(false)
     }
   }
-
-  // Remove a title
 
   async function removeTitle(item: WatchItem) {
     const confirmed = window.confirm(
@@ -266,43 +265,36 @@ export default function Home({
     await loadItems()
   }
 
-  // Page heading
-
   const pageTitle =
-    activePage === 'Watchlist'
-      ? 'Your watchlist'
-      : activePage === 'Movies'
-        ? 'Your movies'
-        : activePage === 'TV Shows'
-          ? 'Your TV shows'
-          : activePage === 'Search'
-            ? 'Search movies and shows'
-            : activePage === 'Account'
-              ? 'Account'
-              : 'Scene It'
+    activePage === 'Home'
+      ? 'Your Home'
+      : activePage === 'Watchlist'
+        ? 'Your Watchlist'
+        : activePage === 'Movies'
+          ? 'Your Movies'
+          : activePage === 'TV Shows'
+            ? 'Your TV Shows'
+            : activePage === 'Search'
+              ? 'Search Movies & Shows'
+              : activePage === 'Account'
+                ? 'Account'
+                : 'Scene It'
+
+  const currentBanner = bannerContent[activePage] ?? bannerContent.Home
+  const bannerClass = `welcome-banner welcome-banner-${activePage
+    .toLowerCase()
+    .replace(/\s+/g, '-')}`
 
   return (
     <main className="main-content">
-      {/* Header */}
-
       <header className="topbar">
         <div>
-          <p className="eyebrow">
-            YOUR PERSONAL SCREEN LIBRARY
-          </p>
-
+          <p className="eyebrow">YOUR PERSONAL SCREEN LIBRARY</p>
           <h1>{pageTitle}</h1>
         </div>
 
         <div className="topbar-actions">
-          {/* Notification bell */}
-
-          <Notifications
-            items={items}
-            email={email}
-          />
-
-          {/* Profile dropdown */}
+          <Notifications items={items} email={email} />
 
           <ProfileMenu
             username={username}
@@ -314,13 +306,25 @@ export default function Home({
         </div>
       </header>
 
+      <section className={bannerClass}>
+        <div>
+          <p className="eyebrow">{currentBanner.eyebrow}</p>
+          <h2>{currentBanner.title}</h2>
+          <p className="banner-copy">{currentBanner.copy}</p>
+        </div>
+
+        <span className="reel-decoration" aria-hidden="true">
+          {currentBanner.symbol}
+        </span>
+      </section>
+
       {error && (
         <p className="search-error" role="alert">
           {error}
         </p>
       )}
 
-      {/* Account page */}
+      {activePage === 'Home' && <Stats items={items} />}
 
       {activePage === 'Account' ? (
         <Account
@@ -328,63 +332,25 @@ export default function Home({
           username={username}
           onSignOut={onSignOut}
         />
-
-      /* Search page */
-
       ) : activePage === 'Search' ? (
         <Search
           onAddTitle={addTitle}
           existingItemKeys={items.map(
             (item) =>
-              `${
-                item.type === 'Movie'
-                  ? 'movie'
-                  : 'tv'
-              }-${item.tmdbId}`,
+              `${item.type === 'Movie' ? 'movie' : 'tv'}-${item.tmdbId}`,
           )}
         />
-
-      /* Collection pages */
-
       ) : (
-        <>
-          <section className="welcome-banner">
-            <div>
-              <p className="eyebrow">
-                SCENE IT
-              </p>
-
-              <h2>
-                Keep track of what you love to watch.
-              </h2>
-
-              <p className="banner-copy">
-                Your films, your shows, and the people
-                you watched them with.
-              </p>
-            </div>
-
-            <span
-              className="reel-decoration"
-              aria-hidden="true"
-            >
-              ▶
-            </span>
-          </section>
-
-          <Watchlist
-            key={activePage}
-            items={items}
-            activePage={activePage}
-            activeFilter={activeFilter}
-            onFilterChange={setActiveFilter}
-            onEdit={openEditDialog}
-            onRemove={removeTitle}
-          />
-        </>
+        <Watchlist
+          key={activePage}
+          items={items}
+          activePage={activePage}
+          activeFilter={activeFilter}
+          onFilterChange={setActiveFilter}
+          onEdit={openEditDialog}
+          onRemove={removeTitle}
+        />
       )}
-
-      {/* Edit popup */}
 
       {editingItem && (
         <div
@@ -404,26 +370,16 @@ export default function Home({
             aria-modal="true"
             aria-labelledby="edit-dialog-title"
           >
-            <p className="eyebrow">
-              UPDATE YOUR COLLECTION
-            </p>
-
-            <h2 id="edit-dialog-title">
-              {editingItem.title}
-            </h2>
-
-            {/* Status dropdown */}
+            <p className="eyebrow">UPDATE YOUR COLLECTION</p>
+            <h2 id="edit-dialog-title">{editingItem.title}</h2>
 
             <label className="status-select-label">
               Section
-
               <select
                 value={editStatus}
                 disabled={isSavingEdit}
                 onChange={(event) =>
-                  changeEditStatus(
-                    event.target.value as WatchStatus,
-                  )
+                  changeEditStatus(event.target.value as WatchStatus)
                 }
               >
                 <option>Not started</option>
@@ -434,37 +390,26 @@ export default function Home({
               </select>
             </label>
 
-            {/* TV season selection */}
-
             {editingItem.type === 'TV Show' &&
               editStatus !== 'Not started' && (
                 <SeasonPicker
                   tmdbId={editingItem.tmdbId}
-                  apiKey={
-                    import.meta.env.VITE_TMDB_API_KEY
-                  }
+                  apiKey={import.meta.env.VITE_TMDB_API_KEY}
                   seasonNumber={editSeasonNumber}
                   seasonCompleted={editSeasonCompleted}
                   onSeasonChange={setEditSeasonNumber}
-                  onCompletedChange={
-                    setEditSeasonCompleted
-                  }
+                  onCompletedChange={setEditSeasonCompleted}
                 />
               )}
 
-            {/* Viewing notes */}
-
             <label className="status-select-label edit-note-label">
               Who did you watch it with?
-
               <input
                 className="dialog-text-input"
                 type="text"
                 value={editWatchedWith}
                 onChange={(event) =>
-                  setEditWatchedWith(
-                    event.target.value,
-                  )
+                  setEditWatchedWith(event.target.value)
                 }
                 placeholder="Add names (optional)"
               />
@@ -476,16 +421,12 @@ export default function Home({
               </p>
             )}
 
-            {/* Dialog actions */}
-
             <div className="dialog-actions">
               <button
                 className="dialog-cancel"
                 type="button"
                 disabled={isSavingEdit}
-                onClick={() =>
-                  setEditingItem(null)
-                }
+                onClick={() => setEditingItem(null)}
               >
                 Cancel
               </button>
@@ -496,9 +437,7 @@ export default function Home({
                 disabled={isSavingEdit}
                 onClick={() => void saveEdit()}
               >
-                {isSavingEdit
-                  ? 'Saving…'
-                  : 'Save changes'}
+                {isSavingEdit ? 'Saving…' : 'Save changes'}
               </button>
             </div>
           </section>

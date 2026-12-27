@@ -43,11 +43,8 @@ const tvShowFilters = [
   'Completed',
 ]
 
-const watchlistTypeFilters = [
-  'All',
-  'Movies',
-  'TV Shows',
-]
+const watchlistTypeFilters = ['All', 'Movies', 'TV Shows']
+const homeFilters = ['All']
 
 export default function Watchlist({
   items,
@@ -58,29 +55,26 @@ export default function Watchlist({
   onRemove,
 }: WatchlistProps) {
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedTitle, setSelectedTitle] = useState<WatchItem | null>(null)
 
-  const [selectedTitle, setSelectedTitle] =
-    useState<WatchItem | null>(null)
-
+  const isHome = activePage === 'Home'
   const isWatchlist = activePage === 'Watchlist'
 
   const sectionItems = items.filter((item) => {
+    if (isHome) {
+      return item.status === 'Watching'
+    }
+
     if (isWatchlist) {
       return item.status === 'Not started'
     }
 
     if (activePage === 'Movies') {
-      return (
-        item.type === 'Movie' &&
-        item.status === 'Completed'
-      )
+      return item.type === 'Movie' && item.status === 'Completed'
     }
 
     if (activePage === 'TV Shows') {
-      return (
-        item.type === 'TV Show' &&
-        item.status !== 'Not started'
-      )
+      return item.type === 'TV Show' && item.status !== 'Not started'
     }
 
     return false
@@ -110,8 +104,7 @@ export default function Watchlist({
     return item.status === activeFilter
   })
 
-  const normalizedQuery =
-    searchQuery.trim().toLowerCase()
+  const normalizedQuery = searchQuery.trim().toLowerCase()
 
   const visibleItems = normalizedQuery
     ? filteredByTab.filter((item) =>
@@ -119,70 +112,60 @@ export default function Watchlist({
       )
     : filteredByTab
 
-  const filters = isWatchlist
-    ? watchlistTypeFilters
-    : activePage === 'Movies'
-      ? movieFilters
-      : tvShowFilters
+  const filters = isHome
+    ? homeFilters
+    : isWatchlist
+      ? watchlistTypeFilters
+      : activePage === 'Movies'
+        ? movieFilters
+        : tvShowFilters
 
   const sectionTitle =
-    activePage === 'Movies'
-      ? 'Your movies'
-      : activePage === 'TV Shows'
-        ? 'Your TV shows'
-        : 'Your watchlist'
+    activePage === 'Home'
+      ? 'Currently watching'
+      : activePage === 'Movies'
+        ? 'Your movies'
+        : activePage === 'TV Shows'
+          ? 'Your TV shows'
+          : 'Your watchlist'
+
+  const searchSectionName = isHome
+    ? 'currently watching'
+    : isWatchlist
+      ? 'your watchlist'
+      : activePage.toLowerCase()
 
   return (
     <section className="watchlist-section">
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">
-            YOUR COLLECTION
-          </p>
+      <div className="library-toolbar">
+        <label className="library-search">
+          <span aria-hidden="true">⌕</span>
 
-          <h2>{sectionTitle}</h2>
-        </div>
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder={`Search ${searchSectionName}...`}
+            aria-label={`Search ${sectionTitle}`}
+          />
+        </label>
 
         <span className="item-count">
           {visibleItems.length}{' '}
-          {visibleItems.length === 1
-            ? 'title'
-            : 'titles'}
+          {visibleItems.length === 1 ? 'title' : 'titles'}
         </span>
       </div>
-
-      <label className="library-search">
-        <span aria-hidden="true">⌕</span>
-
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(event) =>
-            setSearchQuery(event.target.value)
-          }
-          placeholder={`Search ${
-            isWatchlist
-              ? 'your watchlist'
-              : activePage.toLowerCase()
-          }...`}
-          aria-label={`Search ${sectionTitle}`}
-        />
-      </label>
 
       <div
         className="filter-row"
         aria-label={
-          isWatchlist
-            ? 'Filter by type'
-            : 'Filter by status'
+          isWatchlist ? 'Filter by type' : 'Filter by status'
         }
       >
         {filters.map((filter) => (
           <button
             className={`filter-button ${
-              activeFilter === filter
-                ? 'selected'
-                : ''
+              activeFilter === filter ? 'selected' : ''
             }`}
             key={filter}
             type="button"
@@ -209,28 +192,16 @@ export default function Watchlist({
                   loading="lazy"
                 />
               ) : (
-                <div
-                  className={`poster poster-${item.id % 4}`}
-                >
-                  <span>
-                    {item.type === 'Movie'
-                      ? 'FILM'
-                      : 'SERIES'}
-                  </span>
-
-                  <strong>
-                    {item.title.charAt(0).toUpperCase()}
-                  </strong>
+                <div className={`poster poster-${item.id % 4}`}>
+                  <span>{item.type === 'Movie' ? 'FILM' : 'SERIES'}</span>
+                  <strong>{item.title.charAt(0).toUpperCase()}</strong>
                 </div>
               )}
 
               <div className="title-info">
                 <div className="title-meta">
                   <span>{item.type}</span>
-
-                  <span>
-                    {item.year || 'Year unknown'}
-                  </span>
+                  <span>{item.year || 'Year unknown'}</span>
                 </div>
 
                 <h3>
@@ -256,17 +227,11 @@ export default function Watchlist({
                   item.seasonNumber != null && (
                     <p className="season-info">
                       Season {item.seasonNumber}
-
-                      {item.seasonCompleted
-                        ? ' · Completed'
-                        : ''}
+                      {item.seasonCompleted ? ' · Completed' : ''}
                     </p>
                   )}
 
-                <p
-                  className="watched-with"
-                  title={item.watchedWith}
-                >
+                <p className="watched-with" title={item.watchedWith}>
                   {item.watchedWith
                     ? `Watched with ${item.watchedWith}`
                     : 'No viewing note yet'}
@@ -282,19 +247,19 @@ export default function Watchlist({
           <span aria-hidden="true">✦</span>
 
           <h3>
-            {normalizedQuery
-              ? 'No matching titles'
-              : 'Nothing here yet'}
+            {normalizedQuery ? 'No matching titles' : 'Nothing here yet'}
           </h3>
 
           <p>
             {normalizedQuery
               ? 'Try a different title.'
-              : isWatchlist
-                ? 'Search for a movie or show and add it as Not started.'
-                : activePage === 'Movies'
-                  ? 'Completed movies will appear here.'
-                  : 'Titles with these statuses will appear here.'}
+              : isHome
+                ? 'Titles marked Watching will appear here.'
+                : isWatchlist
+                  ? 'Search for a movie or show and add it as Not started.'
+                  : activePage === 'Movies'
+                    ? 'Completed movies will appear here.'
+                    : 'Titles with these statuses will appear here.'}
           </p>
         </div>
       )}

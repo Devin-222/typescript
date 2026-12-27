@@ -6,7 +6,7 @@ type SidebarProps = {
   avatarUrl: string
 }
 
-const links = ['Watchlist', 'Movies', 'TV Shows', 'Search', 'Account']
+const links = ['Home', 'Watchlist', 'Movies', 'TV Shows', 'Search', 'Account']
 
 export default function Sidebar({
   activePage,
@@ -19,7 +19,6 @@ export default function Sidebar({
   const initial =
     (username.trim() || email.trim()).charAt(0).toUpperCase() || 'U'
 
-  // Uploaded Scene It photos come from this Supabase Storage bucket.
   const isSceneItUpload = avatarUrl.includes(
     '/storage/v1/object/public/avatars/',
   )
@@ -31,10 +30,15 @@ export default function Sidebar({
         href="#"
         onClick={(event) => {
           event.preventDefault()
-          onNavigate('Watchlist')
+          onNavigate('Home')
         }}
       >
-        <span className="brand-mark">S</span>
+        <img
+          className="brand-mark"
+          src="/scene_it_logo.svg"
+          alt=""
+          aria-hidden="true"
+        />
         <span>Scene It</span>
       </a>
 
