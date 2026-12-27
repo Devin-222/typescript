@@ -1,5 +1,6 @@
 import RoundBreakdown from '../components/RoundBreakdown'
 import RoundList from '../components/RoundList'
+import RoundScoreChart from '../components/RoundScoreChart'
 import StatsGrid from '../components/StatsGrid'
 import CourseCard from '../components/CourseCard'
 import type { Course, Round } from '../types'
@@ -32,34 +33,44 @@ export default function Overview({
   onDeleteRound,
 }: OverviewProps) {
   return (
-    <>
-      <StatsGrid
-        roundsPlayed={loading ? '…' : rounds.length}
-        averageScore={loading ? '…' : average}
-        bestRound={loading ? '…' : best}
+    <div className="overview-layout">
+      <div className="overview-left-column">
+        <StatsGrid
+          roundsPlayed={loading ? '…' : rounds.length}
+          averageScore={loading ? '…' : average}
+          bestRound={loading ? '…' : best}
+        />
+
+        <section className="panel">
+          <h2>Recent rounds</h2>
+          <RoundList
+            rounds={rounds.slice(0, 3)}
+            courses={courses}
+            loading={loading}
+            onSelectRound={onSelectRound}
+          />
+        </section>
+      </div>
+
+      <RoundScoreChart
+        rounds={rounds}
+        courses={courses}
+        loading={loading}
       />
 
-      <section className="panel">
-        <h2>Recent rounds</h2>
-        <RoundList
-          rounds={rounds.slice(0, 3)}
-          courses={courses}
-          loading={loading}
-          onSelectRound={onSelectRound}
-        />
-      </section>
-
       {selectedRound && (
-        <RoundBreakdown
-          round={selectedRound}
-          course={selectedRoundCourse}
-          onClose={onCloseBreakdown}
-          onEdit={onEditRound}
-          onDelete={onDeleteRound}
-        />
+        <section className="overview-breakdown">
+          <RoundBreakdown
+            round={selectedRound}
+            course={selectedRoundCourse}
+            onClose={onCloseBreakdown}
+            onEdit={onEditRound}
+            onDelete={onDeleteRound}
+          />
+        </section>
       )}
 
-      <section className="panel courses-panel">
+      <section className="panel courses-panel overview-courses">
         <div className="courses-heading">
           <div>
             <p className="eyebrow">YOUR PLACES</p>
@@ -77,6 +88,6 @@ export default function Overview({
           </ul>
         )}
       </section>
-    </>
+    </div>
   )
 }
