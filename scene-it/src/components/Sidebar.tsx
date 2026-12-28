@@ -1,3 +1,5 @@
+import { useState } from 'react'
+
 type SidebarProps = {
   activePage: string
   onNavigate: (page: string) => void
@@ -15,6 +17,8 @@ export default function Sidebar({
   email,
   avatarUrl,
 }: SidebarProps) {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+
   const displayName = username || 'Add a username'
   const initial =
     (username.trim() || email.trim()).charAt(0).toUpperCase() || 'U'
@@ -23,33 +27,61 @@ export default function Sidebar({
     '/storage/v1/object/public/avatars/',
   )
 
+  function navigateTo(page: string) {
+    onNavigate(page)
+    setIsMobileMenuOpen(false)
+  }
+
   return (
     <aside className="sidebar">
-      <a
-        className="brand"
-        href="#"
-        onClick={(event) => {
-          event.preventDefault()
-          onNavigate('Home')
-        }}
-      >
-        <img
-          className="brand-mark"
-          src="/scene_it_logo.svg"
-          alt=""
-          aria-hidden="true"
-        />
-        <span>Scene It</span>
-      </a>
+      <div className="sidebar-header">
+        <a
+          className="brand"
+          href="#"
+          onClick={(event) => {
+            event.preventDefault()
+            navigateTo('Home')
+          }}
+        >
+          <img
+            className="brand-mark"
+            src="/scene_it_logo.svg"
+            alt=""
+            aria-hidden="true"
+          />
+          <span>Scene It</span>
+        </a>
+
+        <button
+          className={`sidebar-menu-toggle ${
+            isMobileMenuOpen ? 'sidebar-menu-toggle-open' : ''
+          }`}
+          type="button"
+          aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="sidebar-navigation"
+          onClick={() => setIsMobileMenuOpen((isOpen) => !isOpen)}
+        >
+          <span />
+          <span />
+          <span />
+        </button>
+      </div>
 
       <p className="sidebar-label">LIBRARY</p>
 
-      <nav className="sidebar-nav" aria-label="Main navigation">
+      <nav
+        className={`sidebar-nav ${
+          isMobileMenuOpen ? 'sidebar-nav-open' : ''
+        }`}
+        id="sidebar-navigation"
+        aria-label="Main navigation"
+      >
         {links.map((link) => (
           <button
             className={`nav-link ${activePage === link ? 'active' : ''}`}
             key={link}
-            onClick={() => onNavigate(link)}
+            onClick={() => navigateTo(link)}
             type="button"
           >
             <span className="nav-dot" />
@@ -61,7 +93,7 @@ export default function Sidebar({
       <button
         className="sidebar-footer sidebar-account-button"
         type="button"
-        onClick={() => onNavigate('Account')}
+        onClick={() => navigateTo('Account')}
       >
         <span className="avatar">
           {isSceneItUpload ? (
