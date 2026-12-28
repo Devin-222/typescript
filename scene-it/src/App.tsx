@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { TouchEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import Sidebar from './components/Sidebar'
 import AuthForm from './components/AuthForm'
@@ -6,10 +7,20 @@ import Home from './pages/Home'
 import { supabase } from './lib/supabase'
 import './App.css'
 
+const tabOrder = [
+  'Home',
+  'Watchlist',
+  'Movies',
+  'TV Shows',
+  'Search',
+  'Account',
+]
+
 function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [isCheckingSession, setIsCheckingSession] = useState(true)
   const [activePage, setActivePage] = useState('Home')
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
 
   useEffect(() => {
     let isMounted = true
@@ -59,8 +70,56 @@ function App() {
     setActivePage('Home')
   }
 
-  function openAccount() {
-    setActivePage('Account')
+  function handleTouchStart(event: TouchEvent<HTMLDivElement>) {
+    const target = event.target
+
+    if (!(target instanceof Element)) {
+      touchStart.current = null
+      return
+    }
+
+    if (!target.closest('.main-content')) {
+      touchStart.current = null
+      return
+    }
+
+    if (
+      target.closest(
+        'input, textarea, select, [contenteditable="true"], [role="dialog"], .dialog-backdrop, .notifications-panel, .profile-dropdown',
+      )
+    ) {
+      touchStart.current = null
+      return
+    }
+
+    const touch = event.touches[0]
+    touchStart.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  function handleTouchEnd(event: TouchEvent<HTMLDivElement>) {
+    const start = touchStart.current
+    touchStart.current = null
+
+    if (!start || !window.matchMedia('(max-width: 800px)').matches) {
+      return
+    }
+
+    const touch = event.changedTouches[0]
+    const distanceX = touch.clientX - start.x
+    const distanceY = touch.clientY - start.y
+
+    if (Math.abs(distanceX) < 70 || Math.abs(distanceX) < Math.abs(distanceY) * 1.25) {
+      return
+    }
+
+    const currentIndex = tabOrder.indexOf(activePage)
+    if (currentIndex === -1) return
+
+    const nextIndex = currentIndex + (distanceX < 0 ? 1 : -1)
+
+    if (nextIndex >= 0 && nextIndex < tabOrder.length) {
+      setActivePage(tabOrder[nextIndex])
+    }
   }
 
   if (isCheckingSession) {
@@ -98,7 +157,14 @@ function App() {
   const avatarUrl = customAvatarUrl || legacyAvatarUrl
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={() => {
+        touchStart.current = null
+      }}
+    >
       <Sidebar
         activePage={activePage}
         onNavigate={setActivePage}
@@ -113,7 +179,7 @@ function App() {
         username={username}
         avatarUrl={avatarUrl}
         onSignOut={handleSignOut}
-        onOpenAccount={openAccount}
+        onOpenAccount={() => setActivePage('Account')}
       />
     </div>
   )

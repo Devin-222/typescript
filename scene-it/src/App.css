@@ -255,21 +255,6 @@ select:focus-visible {
   font-size: 14px;
 }
 
-.reel-decoration {
-  display: grid;
-  width: 100px;
-  height: 100px;
-  flex: 0 0 auto;
-  place-items: center;
-  margin: 0 34px 0 20px;
-  border: 1px solid rgb(255 155 95 / 38%);
-  border-radius: 50%;
-  background: rgb(255 116 38 / 8%);
-  color: var(--orange);
-  font-size: 30px;
-  transform: rotate(-12deg);
-}
-
 .watchlist-section {
   margin-top: 42px;
 }
@@ -3480,5 +3465,100 @@ select:focus-visible {
 
   .stats-total {
     grid-column: 1 / -1;
+  }
+}
+
+.welcome-banner-home,
+.welcome-banner-watchlist,
+.welcome-banner-movies,
+.welcome-banner-tv-shows,
+.welcome-banner-search,
+.welcome-banner-account {
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.welcome-banner-home {
+  background-image:
+    linear-gradient(90deg, rgb(17 16 15 / 58%), rgb(17 16 15 / 12%)),
+    url('/home-cinema-banner.png');
+}
+
+.welcome-banner-watchlist {
+  background-image:
+    linear-gradient(90deg, rgb(17 16 15 / 58%), rgb(17 16 15 / 12%)),
+    url('/watchlist-banner.png');
+}
+
+.welcome-banner-movies {
+  background-image:
+    linear-gradient(90deg, rgb(17 16 15 / 58%), rgb(17 16 15 / 12%)),
+    url('/movies-banner.png');
+}
+
+.welcome-banner-tv-shows {
+  background-image:
+    linear-gradient(90deg, rgb(17 16 15 / 58%), rgb(17 16 15 / 12%)),
+    url('/tv-shows-banner.png');
+}
+
+.welcome-banner-search {
+  background-image:
+    linear-gradient(90deg, rgb(17 16 15 / 58%), rgb(17 16 15 / 12%)),
+    url('/search-banner.png');
+}
+
+.welcome-banner-account {
+  background-image:
+    linear-gradient(90deg, rgb(17 16 15 / 58%), rgb(17 16 15 / 12%)),
+    url('/account-banner.png');
+}
+
+.scroll-top-button {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 15;
+
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+
+  border: 1px solid #704324;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--orange-light);
+
+  box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+  cursor: pointer;
+  font-size: 25px;
+  line-height: 1;
+
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+
+.scroll-top-button:hover {
+  transform: translateY(-2px);
+  border-color: var(--orange);
+  background: #2b211b;
+}
+
+@media (max-width: 600px) {
+  .scroll-top-button {
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-top-button {
+    transition: none;
   }
 }

@@ -10,6 +10,7 @@ import Watchlist, {
 } from '../components/Watchlist'
 import { supabase } from '../lib/supabase'
 import Stats from '../components/Stats'
+import ScrollToTop from '../components/ScrollToTop'
 
 type HomeProps = {
   activePage: string
@@ -39,7 +40,6 @@ type BannerContent = {
   eyebrow: string
   title: string
   copy: string
-  symbol: string
 }
 
 const bannerContent: Record<string, BannerContent> = {
@@ -47,37 +47,31 @@ const bannerContent: Record<string, BannerContent> = {
     eyebrow: 'SCENE IT',
     title: 'Pick up where you left off.',
     copy: 'Your movies and shows marked as Watching, all in one place.',
-    symbol: '▶',
   },
   Watchlist: {
     eyebrow: 'YOUR NEXT WATCH',
     title: 'Keep your watchlist close.',
     copy: 'Find the movies and shows you have saved for later.',
-    symbol: '✦',
   },
   Movies: {
     eyebrow: 'MOVIE COLLECTION',
     title: 'Your movie nights, organised.',
     copy: 'Browse the films you have watched and added to your collection.',
-    symbol: '▰',
   },
   'TV Shows': {
     eyebrow: 'SERIES COLLECTION',
     title: 'Keep every series on track.',
     copy: 'See what you are watching, paused, or have finished.',
-    symbol: '▣',
   },
   Search: {
     eyebrow: 'FIND YOUR NEXT WATCH',
     title: 'Something good is out there.',
     copy: 'Search movies and shows, then add them to your collection.',
-    symbol: '⌕',
   },
   Account: {
     eyebrow: 'YOUR PROFILE',
     title: 'Make Scene It yours.',
     copy: 'Manage your profile and sign-in details.',
-    symbol: '◉',
   },
 }
 
@@ -312,10 +306,6 @@ export default function Home({
           <h2>{currentBanner.title}</h2>
           <p className="banner-copy">{currentBanner.copy}</p>
         </div>
-
-        <span className="reel-decoration" aria-hidden="true">
-          {currentBanner.symbol}
-        </span>
       </section>
 
       {error && (
@@ -443,6 +433,8 @@ export default function Home({
           </section>
         </div>
       )}
+
+      <ScrollToTop />
     </main>
   )
 }

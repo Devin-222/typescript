@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { WatchItem } from './Watchlist'
 
-type HomeStatsProps = {
+type StatsProps = {
   items: WatchItem[]
 }
 
@@ -11,7 +11,12 @@ type RuntimeResponse = {
   number_of_episodes?: number
 }
 
-type Stats = {
+type RuntimeCacheEntry = {
+  minutes: number
+  savedAt: number
+}
+
+type RuntimeStats = {
   moviesWatched: number
   showsWatched: number
   movieMinutes: number
@@ -20,12 +25,55 @@ type Stats = {
 }
 
 const TMDB_API_KEY = import.meta.env.VITE_TMDB_API_KEY
+const RUNTIME_CACHE_DURATION = 7 * 24 * 60 * 60 * 1000
+const RUNTIME_CACHE_PREFIX = 'scene-it-runtime'
 
 function formatHours(minutes: number) {
   return `${(minutes / 60).toFixed(1)} hrs`
 }
 
-export default function HomeStats({ items }: HomeStatsProps) {
+function getRuntimeCacheKey(item: WatchItem) {
+  const mediaType = item.type === 'Movie' ? 'movie' : 'tv'
+  return `${RUNTIME_CACHE_PREFIX}:${mediaType}:${item.tmdbId}`
+}
+
+function readCachedRuntime(item: WatchItem): number | null {
+  try {
+    const cached = localStorage.getItem(getRuntimeCacheKey(item))
+    if (!cached) return null
+
+    const entry = JSON.parse(cached) as RuntimeCacheEntry
+    const isFresh =
+      Date.now() - entry.savedAt < RUNTIME_CACHE_DURATION
+
+    if (!isFresh || typeof entry.minutes !== 'number') {
+      localStorage.removeItem(getRuntimeCacheKey(item))
+      return null
+    }
+
+    return entry.minutes
+  } catch {
+    return null
+  }
+}
+
+function saveCachedRuntime(item: WatchItem, minutes: number) {
+  try {
+    const entry: RuntimeCacheEntry = {
+      minutes,
+      savedAt: Date.now(),
+    }
+
+    localStorage.setItem(
+      getRuntimeCacheKey(item),
+      JSON.stringify(entry),
+    )
+  } catch {
+    // Stats still work when browser storage is unavailable.
+  }
+}
+
+export default function Stats({ items }: StatsProps) {
   const completedMovies = items.filter(
     (item) => item.type === 'Movie' && item.status === 'Completed',
   )
@@ -33,7 +81,7 @@ export default function HomeStats({ items }: HomeStatsProps) {
     (item) => item.type === 'TV Show' && item.status === 'Completed',
   )
 
-  const [stats, setStats] = useState<Stats>({
+  const [stats, setStats] = useState<RuntimeStats>({
     moviesWatched: 0,
     showsWatched: 0,
     movieMinutes: 0,
@@ -43,45 +91,55 @@ export default function HomeStats({ items }: HomeStatsProps) {
 
   useEffect(() => {
     let isActive = true
+    const controller = new AbortController()
+    const completedItems = [...completedMovies, ...completedShows]
+
+    const cachedRuntimes = completedItems.map(readCachedRuntime)
+    const cachedMovieMinutes = cachedRuntimes
+      .slice(0, completedMovies.length)
+      .reduce<number>(
+        (total: number, runtime: number | null) =>
+          total + (runtime ?? 0),
+        0,
+      )
+
+    const cachedTvMinutes = cachedRuntimes
+      .slice(completedMovies.length)
+      .reduce<number>(
+        (total: number, runtime: number | null) =>
+          total + (runtime ?? 0),
+        0,
+      )
+
+    const hasUncachedItems = cachedRuntimes.some(
+      (runtime) => runtime === null,
+    )
 
     setStats({
       moviesWatched: completedMovies.length,
       showsWatched: completedShows.length,
-      movieMinutes: 0,
-      tvMinutes: 0,
-      isLoading: Boolean(TMDB_API_KEY),
+      movieMinutes: cachedMovieMinutes,
+      tvMinutes: cachedTvMinutes,
+      isLoading: Boolean(TMDB_API_KEY && hasUncachedItems),
     })
 
-    if (!TMDB_API_KEY) {
+    if (!TMDB_API_KEY || !hasUncachedItems) {
       return () => {
         isActive = false
-      }
-    }
-
-    const completedItems = [...completedMovies, ...completedShows]
-
-    if (completedItems.length === 0) {
-      setStats({
-        moviesWatched: 0,
-        showsWatched: 0,
-        movieMinutes: 0,
-        tvMinutes: 0,
-        isLoading: false,
-      })
-
-      return () => {
-        isActive = false
+        controller.abort()
       }
     }
 
     async function loadRuntimes() {
-      const runtimes = new Array<number>(completedItems.length).fill(0)
+      const runtimes = [...cachedRuntimes]
       let nextIndex = 0
 
       async function worker() {
         while (nextIndex < completedItems.length) {
           const index = nextIndex
           nextIndex += 1
+
+          if (runtimes[index] !== null) continue
 
           const item = completedItems[index]
           const mediaType = item.type === 'Movie' ? 'movie' : 'tv'
@@ -90,31 +148,41 @@ export default function HomeStats({ items }: HomeStatsProps) {
             const params = new URLSearchParams({
               api_key: TMDB_API_KEY,
             })
+
             const response = await fetch(
               `https://api.themoviedb.org/3/${mediaType}/${item.tmdbId}?${params}`,
+              { signal: controller.signal },
             )
 
             if (!response.ok) continue
 
             const data: RuntimeResponse = await response.json()
+            let runtimeMinutes = 0
 
             if (item.type === 'Movie') {
-              runtimes[index] = data.runtime ?? 0
+              runtimeMinutes = data.runtime ?? 0
             } else {
               const averageEpisodeMinutes =
                 data.episode_run_time?.[0] ?? 0
               const episodeCount = data.number_of_episodes ?? 0
 
-              runtimes[index] =
+              runtimeMinutes =
                 averageEpisodeMinutes * episodeCount
             }
+
+            runtimes[index] = runtimeMinutes
+
+            if (runtimeMinutes > 0) {
+              saveCachedRuntime(item, runtimeMinutes)
+            }
           } catch {
-            // Keep this title's runtime at zero if TMDB is unavailable.
+            // Keep the runtime unavailable if TMDB cannot be reached.
           }
         }
       }
 
-      const workerCount = Math.min(4, completedItems.length)
+      const workerCount = Math.min(6, completedItems.length)
+
       await Promise.all(
         Array.from({ length: workerCount }, () => worker()),
       )
@@ -123,11 +191,19 @@ export default function HomeStats({ items }: HomeStatsProps) {
 
       const movieMinutes = runtimes
         .slice(0, completedMovies.length)
-        .reduce((total, runtime) => total + runtime, 0)
+        .reduce<number>(
+          (total: number, runtime: number | null) =>
+            total + (runtime ?? 0),
+          0,
+        )
 
       const tvMinutes = runtimes
         .slice(completedMovies.length)
-        .reduce((total, runtime) => total + runtime, 0)
+        .reduce<number>(
+          (total: number, runtime: number | null) =>
+            total + (runtime ?? 0),
+          0,
+        )
 
       setStats({
         moviesWatched: completedMovies.length,
@@ -142,6 +218,7 @@ export default function HomeStats({ items }: HomeStatsProps) {
 
     return () => {
       isActive = false
+      controller.abort()
     }
   }, [items])
 
