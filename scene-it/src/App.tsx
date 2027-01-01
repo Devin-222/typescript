@@ -9,18 +9,31 @@ import './App.css'
 
 const tabOrder = [
   'Home',
+  'Search',
+  'Calendar',
   'Watchlist',
   'Movies',
   'TV Shows',
-  'Search',
   'Account',
 ]
 
 function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [isCheckingSession, setIsCheckingSession] = useState(true)
-  const [activePage, setActivePage] = useState('Home')
+
+  const [activePage, setActivePage] = useState(() => {
+    const savedPage = localStorage.getItem('scene-it-active-page')
+
+    return savedPage && tabOrder.includes(savedPage)
+      ? savedPage
+      : 'Home'
+  })
+
   const touchStart = useRef<{ x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    localStorage.setItem('scene-it-active-page', activePage)
+  }, [activePage])
 
   useEffect(() => {
     let isMounted = true
@@ -108,7 +121,10 @@ function App() {
     const distanceX = touch.clientX - start.x
     const distanceY = touch.clientY - start.y
 
-    if (Math.abs(distanceX) < 70 || Math.abs(distanceX) < Math.abs(distanceY) * 1.25) {
+    if (
+      Math.abs(distanceX) < 70 ||
+      Math.abs(distanceX) < Math.abs(distanceY) * 1.25
+    ) {
       return
     }
 

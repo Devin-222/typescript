@@ -8,7 +8,15 @@ type SidebarProps = {
   avatarUrl: string
 }
 
-const links = ['Home', 'Watchlist', 'Movies', 'TV Shows', 'Search', 'Account']
+const links = [
+  'Home',
+  'Search',
+  'Calendar',
+  'Watchlist',
+  'Movies',
+  'TV Shows',
+  'Account',
+]
 
 export default function Sidebar({
   activePage,
@@ -57,7 +65,11 @@ export default function Sidebar({
             isMobileMenuOpen ? 'sidebar-menu-toggle-open' : ''
           }`}
           type="button"
-          aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-label={
+            isMobileMenuOpen
+              ? 'Close navigation menu'
+              : 'Open navigation menu'
+          }
           aria-expanded={isMobileMenuOpen}
           aria-controls="sidebar-navigation"
           onClick={() => setIsMobileMenuOpen((isOpen) => !isOpen)}

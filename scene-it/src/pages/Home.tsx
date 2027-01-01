@@ -8,6 +8,7 @@ import Watchlist, {
   type WatchItem,
   type WatchStatus,
 } from '../components/Watchlist'
+import MovieCalendar from '../components/MovieCalendar'
 import { supabase } from '../lib/supabase'
 import Stats from '../components/Stats'
 import ScrollToTop from '../components/ScrollToTop'
@@ -63,6 +64,11 @@ const bannerContent: Record<string, BannerContent> = {
     title: 'Keep every series on track.',
     copy: 'See what you are watching, paused, or have finished.',
   },
+  Calendar: {
+    eyebrow: 'UPCOMING MOVIE RELEASES',
+    title: 'See what is coming to the screen.',
+    copy: 'Browse movies with release dates in the next 12 months.',
+  },
   Search: {
     eyebrow: 'FIND YOUR NEXT WATCH',
     title: 'Something good is out there.',
@@ -91,9 +97,8 @@ export default function Home({
   const [editStatus, setEditStatus] =
     useState<WatchStatus>('Not started')
   const [editWatchedWith, setEditWatchedWith] = useState('')
-  const [editSeasonNumber, setEditSeasonNumber] = useState<number | null>(
-    null,
-  )
+  const [editSeasonNumber, setEditSeasonNumber] =
+    useState<number | null>(null)
   const [editSeasonCompleted, setEditSeasonCompleted] = useState(false)
   const [isSavingEdit, setIsSavingEdit] = useState(false)
   const [editError, setEditError] = useState('')
@@ -268,11 +273,13 @@ export default function Home({
           ? 'Your Movies'
           : activePage === 'TV Shows'
             ? 'Your TV Shows'
-            : activePage === 'Search'
-              ? 'Search Movies & Shows'
-              : activePage === 'Account'
-                ? 'Account'
-                : 'Scene It'
+            : activePage === 'Calendar'
+              ? 'Movie Calendar'
+              : activePage === 'Search'
+                ? 'Search Movies & Shows'
+                : activePage === 'Account'
+                  ? 'Account'
+                  : 'Scene It'
 
   const currentBanner = bannerContent[activePage] ?? bannerContent.Home
   const bannerClass = `welcome-banner welcome-banner-${activePage
@@ -328,6 +335,11 @@ export default function Home({
           existingItems={items}
           onEdit={openEditDialog}
           onRemove={removeTitle}
+        />
+      ) : activePage === 'Calendar' ? (
+        <MovieCalendar
+          onAddTitle={addTitle}
+          existingItems={items}
         />
       ) : (
         <Watchlist
