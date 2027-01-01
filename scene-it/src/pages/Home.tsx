@@ -325,10 +325,9 @@ export default function Home({
       ) : activePage === 'Search' ? (
         <Search
           onAddTitle={addTitle}
-          existingItemKeys={items.map(
-            (item) =>
-              `${item.type === 'Movie' ? 'movie' : 'tv'}-${item.tmdbId}`,
-          )}
+          existingItems={items}
+          onEdit={openEditDialog}
+          onRemove={removeTitle}
         />
       ) : (
         <Watchlist

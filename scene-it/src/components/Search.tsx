@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { WatchStatus } from './Watchlist'
+import type { WatchItem } from './Watchlist'
 import SeasonPicker from './SeasonPicker'
+
+type SearchVideo = {
+  id: string
+  key: string
+  name: string
+  site: string
+  type: string
+  official: boolean
+  published_at?: string
+}
 
 type MediaResult = {
   id: number
@@ -11,10 +22,35 @@ type MediaResult = {
   first_air_date?: string
   poster_path: string | null
   overview: string
+  vote_average?: number
 }
 
 type SearchResponse = {
   results: MediaResult[]
+}
+
+type SearchDetails = {
+  genres?: Array<{ id: number; name: string }>
+  number_of_seasons?: number
+  number_of_episodes?: number
+  videos?: { results?: SearchVideo[] }
+  release_dates?: {
+    results?: Array<{
+      iso_3166_1: string
+      release_dates?: Array<{ certification?: string }>
+    }>
+  }
+  content_ratings?: {
+    results?: Array<{
+      iso_3166_1: string
+      rating?: string
+    }>
+  }
+}
+
+type ActiveVideo = {
+  itemKey: string
+  video: SearchVideo
 }
 
 export type AddTitleInput = {
@@ -32,10 +68,12 @@ export type AddTitleInput = {
 
 type SearchProps = {
   onAddTitle: (item: AddTitleInput) => Promise<void>
-  existingItemKeys: string[]
+  existingItems: WatchItem[]
+  onEdit: (item: WatchItem) => void
+  onRemove: (item: WatchItem) => void | Promise<void>
 }
 
-const statuses: WatchStatus[] = [
+const tvStatuses: WatchStatus[] = [
   'Not started',
   'Watching',
   'Paused',
@@ -43,32 +81,74 @@ const statuses: WatchStatus[] = [
   'Completed',
 ]
 
+const movieStatuses: WatchStatus[] = ['Not started', 'Completed']
 const TMDB_API_KEY = import.meta.env.VITE_TMDB_API_KEY
+
+function getAgeRating(
+  mediaType: 'movie' | 'tv',
+  details?: SearchDetails,
+) {
+  if (!details) return 'Not available'
+
+  if (mediaType === 'movie') {
+    const usRelease = details.release_dates?.results?.find(
+      (result) => result.iso_3166_1 === 'US',
+    )
+
+    const certification = usRelease?.release_dates?.find(
+      (release) => release.certification?.trim(),
+    )?.certification
+
+    return certification || 'Not rated'
+  }
+
+  const usRating = details.content_ratings?.results?.find(
+    (result) => result.iso_3166_1 === 'US',
+  )?.rating
+
+  return usRating || 'Not rated'
+}
+
+function getSearchVideos(details?: SearchDetails) {
+  const videos = (details?.videos?.results ?? []).filter(
+    (video) =>
+      video.site === 'YouTube' &&
+      Boolean(video.key) &&
+      (video.type === 'Trailer' || video.type === 'Teaser'),
+  )
+
+  const teaser = videos.find((video) => video.type === 'Teaser')
+  const trailers = videos.filter((video) => video.type === 'Trailer')
+
+  return teaser ? [teaser, ...trailers] : trailers
+}
 
 export default function Search({
   onAddTitle,
-  existingItemKeys,
+  existingItems,
+  onEdit,
+  onRemove,
 }: SearchProps) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<MediaResult[]>([])
+  const [detailsByKey, setDetailsByKey] =
+    useState<Record<string, SearchDetails>>({})
+  const [detailsLoadingKeys, setDetailsLoadingKeys] =
+    useState<Set<string>>(new Set())
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [addError, setAddError] = useState('')
+  const [activeVideo, setActiveVideo] =
+    useState<ActiveVideo | null>(null)
 
   const [selectedItem, setSelectedItem] =
     useState<MediaResult | null>(null)
-
   const [selectedStatus, setSelectedStatus] =
     useState<WatchStatus>('Not started')
-
   const [watchedWith, setWatchedWith] = useState('')
-
   const [seasonNumber, setSeasonNumber] =
     useState<number | null>(null)
-
-  const [seasonCompleted, setSeasonCompleted] =
-    useState(false)
-
+  const [seasonCompleted, setSeasonCompleted] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
 
   useEffect(() => {
@@ -78,6 +158,7 @@ export default function Search({
       setResults([])
       setError('')
       setIsLoading(false)
+      setActiveVideo(null)
       return
     }
 
@@ -89,9 +170,7 @@ export default function Search({
     const timeoutId = window.setTimeout(async () => {
       try {
         if (!TMDB_API_KEY) {
-          throw new Error(
-            'TMDB API key is missing from .env.local.',
-          )
+          throw new Error('TMDB API key is missing from .env.local.')
         }
 
         const params = new URLSearchParams({
@@ -142,6 +221,85 @@ export default function Search({
     }
   }, [query])
 
+  useEffect(() => {
+    if (results.length === 0 || !TMDB_API_KEY) {
+      setDetailsLoadingKeys(new Set())
+      setDetailsByKey({})
+      return
+    }
+
+    const controller = new AbortController()
+    const keys = results.map(
+      (item) => `${item.media_type}-${item.id}`,
+    )
+
+    setDetailsByKey({})
+    setDetailsLoadingKeys(new Set(keys))
+
+    async function loadDetails() {
+      let nextIndex = 0
+
+      async function worker() {
+        while (nextIndex < results.length) {
+          const index = nextIndex
+          nextIndex += 1
+
+          const item = results[index]
+          const itemKey = `${item.media_type}-${item.id}`
+          const appendedDetails =
+            item.media_type === 'movie'
+              ? 'videos,release_dates'
+              : 'videos,content_ratings'
+
+          try {
+            const params = new URLSearchParams({
+              api_key: TMDB_API_KEY,
+              append_to_response: appendedDetails,
+            })
+
+            const response = await fetch(
+              `https://api.themoviedb.org/3/${item.media_type}/${item.id}?${params}`,
+              { signal: controller.signal },
+            )
+
+            if (!response.ok) continue
+
+            const details: SearchDetails = await response.json()
+
+            if (controller.signal.aborted) return
+
+            setDetailsByKey((current) => ({
+              ...current,
+              [itemKey]: details,
+            }))
+          } catch {
+            // Keep the result available if its extra details cannot load.
+          } finally {
+            if (!controller.signal.aborted) {
+              setDetailsLoadingKeys((current) => {
+                const next = new Set(current)
+                next.delete(itemKey)
+                return next
+              })
+            }
+          }
+        }
+      }
+
+      const workerCount = Math.min(4, results.length)
+
+      await Promise.all(
+        Array.from({ length: workerCount }, () => worker()),
+      )
+    }
+
+    void loadDetails()
+
+    return () => {
+      controller.abort()
+    }
+  }, [results])
+
   function openAddDialog(item: MediaResult) {
     setSelectedStatus('Not started')
     setWatchedWith('')
@@ -158,6 +316,19 @@ export default function Search({
       setSeasonNumber(null)
       setSeasonCompleted(false)
     }
+  }
+
+  function toggleVideo(itemKey: string, video: SearchVideo) {
+    setActiveVideo((current) => {
+      if (
+        current?.itemKey === itemKey &&
+        current.video.id === video.id
+      ) {
+        return null
+      }
+
+      return { itemKey, video }
+    })
   }
 
   async function confirmAdd() {
@@ -246,26 +417,37 @@ export default function Search({
       {results.length > 0 && (
         <div className="search-results">
           {results.map((item) => {
-            const title =
-              item.title ?? item.name ?? 'Untitled'
-
+            const title = item.title ?? item.name ?? 'Untitled'
             const releaseDate =
               item.release_date || item.first_air_date
-
             const itemKey = `${item.media_type}-${item.id}`
-            const isAdded =
-              existingItemKeys.includes(itemKey)
+
+            const existingItem = existingItems.find(
+              (savedItem) =>
+                savedItem.tmdbId === item.id &&
+                savedItem.type ===
+                  (item.media_type === 'movie' ? 'Movie' : 'TV Show'),
+            )
+
+            const details = detailsByKey[itemKey]
+            const isDetailsLoading =
+              detailsLoadingKeys.has(itemKey)
+            const videos = getSearchVideos(details)
+            const rating =
+              typeof item.vote_average === 'number'
+                ? `${item.vote_average.toFixed(1)} / 10`
+                : 'Not rated'
+            const genres =
+              details?.genres?.map((genre) => genre.name) ?? []
 
             return (
-              <article
-                className="search-result"
-                key={itemKey}
-              >
+              <article className="search-result" key={itemKey}>
                 {item.poster_path ? (
                   <img
                     className="search-poster"
-                    src={`https://image.tmdb.org/t/p/w185${item.poster_path}`}
+                    src={`https://image.tmdb.org/t/p/w342${item.poster_path}`}
                     alt={`${title} poster`}
+                    loading="lazy"
                   />
                 ) : (
                   <div className="search-poster search-poster-empty">
@@ -288,20 +470,156 @@ export default function Search({
                       : 'Release year unknown'}
                   </p>
 
-                  <p className="search-overview">
-                    {item.overview ||
-                      'No description available.'}
-                  </p>
+                  {item.media_type === 'tv' && (
+                    <p className="search-episode-meta">
+                      {details?.number_of_seasons ?? '—'} seasons
+                      <span aria-hidden="true">·</span>
+                      {details?.number_of_episodes ?? '—'} episodes
+                    </p>
+                  )}
                 </div>
 
-                <button
-                  className="add-title-button"
-                  type="button"
-                  disabled={isAdded}
-                  onClick={() => openAddDialog(item)}
-                >
-                  {isAdded ? 'Added' : 'Add'}
-                </button>
+                <div className="search-result-actions">
+                  {existingItem ? (
+                    <>
+                      <span className="search-added-label">
+                        Added
+                      </span>
+
+                      <button
+                        className="dialog-cancel"
+                        type="button"
+                        onClick={() => onEdit(existingItem)}
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        className="dialog-cancel"
+                        type="button"
+                        onClick={() => void onRemove(existingItem)}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="add-title-button"
+                      type="button"
+                      onClick={() => openAddDialog(item)}
+                    >
+                      Add
+                    </button>
+                  )}
+                </div>
+
+                <div className="search-result-details">
+                  <div className="search-facts">
+                    <span className="search-score-pill">
+                      ★ {rating}
+                    </span>
+                    <span className="search-certification-pill">
+                      {getAgeRating(item.media_type, details)}
+                    </span>
+                  </div>
+
+                  <div className="search-genres">
+                    {genres.length > 0 ? (
+                      genres.map((genre) => (
+                        <span
+                          className="search-genre-pill"
+                          key={genre}
+                        >
+                          {genre}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="search-detail-muted">
+                        {isDetailsLoading
+                          ? 'Loading genres…'
+                          : 'Genres unavailable'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="search-overview-block">
+                    <h4>Overview</h4>
+                    <p className="search-overview">
+                      {item.overview ||
+                        'No description available.'}
+                    </p>
+                  </div>
+
+                  <div className="search-videos">
+                    <h4>Trailers and teasers</h4>
+
+                    {isDetailsLoading ? (
+                      <p className="search-video-empty">
+                        Loading videos…
+                      </p>
+                    ) : videos.length > 0 ? (
+                      <>
+                        <div className="search-video-list">
+                          {videos.map((video) => {
+                            const isPlaying =
+                              activeVideo?.itemKey === itemKey &&
+                              activeVideo.video.id === video.id
+
+                            return (
+                              <button
+                                className={`search-video-link ${
+                                  isPlaying ? 'is-playing' : ''
+                                }`}
+                                key={video.id}
+                                type="button"
+                                aria-pressed={isPlaying}
+                                onClick={() =>
+                                  toggleVideo(itemKey, video)
+                                }
+                              >
+                                <span className="search-video-type">
+                                  {video.type}
+                                </span>
+                                <span className="search-video-name">
+                                  {video.name}
+                                </span>
+                                {video.official && (
+                                  <span className="search-video-official">
+                                    Official
+                                  </span>
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+
+                        {activeVideo?.itemKey === itemKey && (
+                          <div className="search-video-player">
+                            <iframe
+                              src={`https://www.youtube-nocookie.com/embed/${activeVideo.video.key}?autoplay=1&rel=0`}
+                              title={activeVideo.video.name}
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                              referrerPolicy="strict-origin-when-cross-origin"
+                              allowFullScreen
+                            />
+
+                            <button
+                              className="search-video-close"
+                              type="button"
+                              onClick={() => setActiveVideo(null)}
+                            >
+                              Close video
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <p className="search-video-empty">
+                        No trailers or teasers available.
+                      </p>
+                    )}
+                  </div>
+                </div>
               </article>
             )
           })}
@@ -326,9 +644,7 @@ export default function Search({
             aria-modal="true"
             aria-labelledby="add-dialog-title"
           >
-            <p className="eyebrow">
-              ADD TO YOUR COLLECTION
-            </p>
+            <p className="eyebrow">ADD TO YOUR COLLECTION</p>
 
             <h2 id="add-dialog-title">
               {selectedItem.title ??
@@ -337,20 +653,29 @@ export default function Search({
             </h2>
 
             <label className="status-select-label">
-              Add to section
+              {selectedItem.media_type === 'movie'
+                ? 'Add movie as'
+                : 'Add to section'}
 
               <select
                 value={selectedStatus}
                 disabled={isAdding}
                 onChange={(event) =>
-                  changeStatus(
-                    event.target.value as WatchStatus,
-                  )
+                  changeStatus(event.target.value as WatchStatus)
                 }
               >
-                {statuses.map((status) => (
+                {(selectedItem.media_type === 'movie'
+                  ? movieStatuses
+                  : tvStatuses
+                ).map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {selectedItem.media_type === 'movie' &&
+                    status === 'Not started'
+                      ? 'Add to watchlist'
+                      : selectedItem.media_type === 'movie' &&
+                          status === 'Completed'
+                        ? 'Mark as completed'
+                        : status}
                   </option>
                 ))}
               </select>
@@ -404,9 +729,7 @@ export default function Search({
                 disabled={isAdding}
                 onClick={() => void confirmAdd()}
               >
-                {isAdding
-                  ? 'Adding…'
-                  : 'Add to collection'}
+                {isAdding ? 'Adding…' : 'Add to collection'}
               </button>
             </div>
           </section>
